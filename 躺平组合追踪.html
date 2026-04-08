@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>躺平投资组合追踪器</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --card: #1a1d28;
+    --card-hover: #22263a;
+    --border: #2a2e3e;
+    --text: #e2e8f0;
+    --text-dim: #8892a8;
+    --accent-us: #6366f1;
+    --accent-hk: #f59e0b;
+    --accent-a: #ef4444;
+    --green: #22c55e;
+    --red: #ef4444;
+    --green-bg: rgba(34,197,94,0.1);
+    --red-bg: rgba(239,68,68,0.1);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px;
+  }
+  .header {
+    text-align: center;
+    padding: 30px 0 10px;
+  }
+  .header h1 {
+    font-size: 2rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #6366f1, #f59e0b, #ef4444);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 8px;
+  }
+  .header .subtitle {
+    color: var(--text-dim);
+    font-size: 0.9rem;
+  }
+  .status-bar {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    margin: 16px 0 24px;
+    flex-wrap: wrap;
+  }
+  .status-bar .time {
+    color: var(--text-dim);
+    font-size: 0.85rem;
+  }
+  .status-bar .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s infinite;
+  }
+  .status-bar .dot.loading {
+    background: var(--accent-us);
+  }
+  .status-bar .dot.error {
+    background: var(--red);
+    animation: none;
+  }
+  @keyframes pulse {
+    0%,100% { opacity:1; }
+    50% { opacity:0.4; }
+  }
+  .btn-refresh {
+    background: rgba(99,102,241,0.15);
+    border: 1px solid rgba(99,102,241,0.3);
+    color: var(--accent-us);
+    padding: 6px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: all 0.2s;
+  }
+  .btn-refresh:hover {
+    background: rgba(99,102,241,0.25);
+  }
+  .btn-refresh:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .portfolios {
+    max-width: 1400px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    gap: 24px;
+  }
+  .portfolio {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    transition: transform 0.2s;
+  }
+  .portfolio:hover {
+    transform: translateY(-2px);
+  }
+  .portfolio-header {
+    padding: 20px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .portfolio-header .label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .portfolio-header .flag {
+    font-size: 1.5rem;
+  }
+  .portfolio-header .name {
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+  .portfolio-header .market-tag {
+    font-size: 0.7rem;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-weight: 500;
+  }
+  .us .market-tag { background: rgba(99,102,241,0.15); color: var(--accent-us); }
+  .hk .market-tag { background: rgba(245,158,11,0.15); color: var(--accent-hk); }
+  .a .market-tag { background: rgba(239,68,68,0.15); color: var(--accent-a); }
+
+  .portfolio-summary {
+    padding: 16px 24px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .summary-item {
+    padding: 12px;
+    border-radius: 10px;
+    text-align: center;
+  }
+  .summary-item .summary-label {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+  }
+  .summary-item .summary-value {
+    font-size: 1.4rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .summary-item.positive { background: var(--green-bg); }
+  .summary-item.positive .summary-value { color: var(--green); }
+  .summary-item.negative { background: var(--red-bg); }
+  .summary-item.negative .summary-value { color: var(--red); }
+  .summary-item.neutral { background: rgba(136,146,168,0.1); }
+  .summary-item.neutral .summary-value { color: var(--text-dim); }
+
+  .holdings {
+    padding: 8px 12px 16px;
+  }
+  .holding {
+    display: grid;
+    grid-template-columns: 44px 1fr 80px 80px;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    transition: background 0.15s;
+  }
+  .holding:hover {
+    background: var(--card-hover);
+  }
+  .holding .weight {
+    background: rgba(255,255,255,0.06);
+    border-radius: 6px;
+    padding: 4px 0;
+    text-align: center;
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    font-weight: 500;
+  }
+  .holding .info .ticker {
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+  .holding .info .name-cn {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    margin-top: 1px;
+  }
+  .holding .change {
+    text-align: right;
+    font-size: 0.85rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .positive-text { color: var(--green); }
+  .negative-text { color: var(--red); }
+  .neutral-text { color: var(--text-dim); }
+  .change-header {
+    display: grid;
+    grid-template-columns: 44px 1fr 80px 80px;
+    gap: 8px;
+    padding: 6px 12px;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .change-header span:nth-child(3),
+  .change-header span:nth-child(4) { text-align: right; }
+
+  .loading-skeleton {
+    height: 20px;
+    background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: 4px;
+  }
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+  .error-msg {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-dim);
+  }
+  .error-msg .retry-link {
+    color: var(--accent-us);
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  .footer {
+    text-align: center;
+    padding: 32px 0 16px;
+    color: var(--text-dim);
+    font-size: 0.75rem;
+  }
+  .footer a {
+    color: var(--accent-us);
+    text-decoration: none;
+  }
+  @media (max-width: 500px) {
+    .portfolios {
+      grid-template-columns: 1fr;
+    }
+    .header h1 { font-size: 1.5rem; }
+    .holding {
+      grid-template-columns: 36px 1fr 64px 64px;
+      gap: 4px;
+      padding: 8px;
+    }
+    .change-header {
+      grid-template-columns: 36px 1fr 64px 64px;
+      gap: 4px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>躺平投资组合追踪器</h1>
+  <p class="subtitle">三市场 ETF 组合 · 实时行情</p>
+</div>
+
+<div class="status-bar">
+  <div class="dot" id="statusDot"></div>
+  <span class="time" id="statusText">正在加载数据...</span>
+  <button class="btn-refresh" id="btnRefresh" onclick="refreshAll()">刷新</button>
+</div>
+
+<div class="portfolios" id="portfolios">
+  <!-- US -->
+  <div class="portfolio us" id="port-us">
+    <div class="portfolio-header">
+      <div class="label"><span class="flag">🇺🇸</span><span class="name">美股躺平组合</span></div>
+      <span class="market-tag">US Market</span>
+    </div>
+    <div class="portfolio-summary" id="summary-us">
+      <div class="summary-item neutral"><div class="summary-label">当日涨跌</div><div class="summary-value"><div class="loading-skeleton" style="width:80px;margin:0 auto"></div></div></div>
+      <div class="summary-item neutral"><div class="summary-label">年初至今</div><div class="summary-value"><div class="loading-skeleton" style="width:80px;margin:0 auto"></div></div></div>
+    </div>
+    <div class="holdings">
+      <div class="change-header"><span></span><span>持仓</span><span>当日</span><span>YTD</span></div>
+      <div id="holdings-us"></div>
+    </div>
+  </div>
+  <!-- HK -->
+  <div class="portfolio hk" id="port-hk">
+    <div class="portfolio-header">
+      <div class="label"><span class="flag">🇭🇰</span><span class="name">港股躺平组合</span></div>
+      <span class="market-tag">HK Market</span>
+    </div>
+    <div class="portfolio-summary" id="summary-hk">
+      <div class="summary-item neutral"><div class="summary-label">当日涨跌</div><div class="summary-value"><div class="loading-skeleton" style="width:80px;margin:0 auto"></div></div></div>
+      <div class="summary-item neutral"><div class="summary-label">年初至今</div><div class="summary-value"><div class="loading-skeleton" style="width:80px;margin:0 auto"></div></div></div>
+    </div>
+    <div class="holdings">
+      <div class="change-header"><span></span><span>持仓</span><span>当日</span><span>YTD</span></div>
+      <div id="holdings-hk"></div>
+    </div>
+  </div>
+  <!-- A -->
+  <div class="portfolio a" id="port-a">
+    <div class="portfolio-header">
+      <div class="label"><span class="flag">🇨🇳</span><span class="name">A股躺平组合</span></div>
+      <span class="market-tag">CN Market</span>
+    </div>
+    <div class="portfolio-summary" id="summary-a">
+      <div class="summary-item neutral"><div class="summary-label">当日涨跌</div><div class="summary-value"><div class="loading-skeleton" style="width:80px;margin:0 auto"></div></div></div>
+      <div class="summary-item neutral"><div class="summary-label">年初至今</div><div class="summary-value"><div class="loading-skeleton" style="width:80px;margin:0 auto"></div></div></div>
+    </div>
+    <div class="holdings">
+      <div class="change-header"><span></span><span>持仓</span><span>当日</span><span>YTD</span></div>
+      <div id="holdings-a"></div>
+    </div>
+  </div>
+</div>
+
+<div class="footer">
+  数据来源: 东方财富 · 自动刷新间隔 30s · 仅供参考，不构成投资建议
+</div>
+
+<script>
+// ============ Portfolio Definitions ============
+// 东方财富 secid: 0.=深圳 1.=上海 116.=港股 105.=美股
+const PORTFOLIOS = {
+  us: {
+    name: '美股躺平组合',
+    holdings: [
+      { secid: '105.QQQ',  display: 'QQQ',    nameCn: '纳指100 ETF',      weight: 25 },
+      { secid: '107.SPY',  display: 'SPY',    nameCn: '标普500 ETF',       weight: 25 },
+      { secid: '105.RING', display: 'RING',   nameCn: '全球黄金矿股 ETF',  weight: 20 },
+      { secid: '107.COPX', display: 'COPX',   nameCn: '全球铜矿股 ETF',    weight: 20 },
+      { secid: '107.BITB', display: 'BITB',   nameCn: '比特币 ETF',         weight: 10 },
+    ]
+  },
+  hk: {
+    name: '港股躺平组合',
+    holdings: [
+      { secid: '116.03455', display: '03455', nameCn: '纳指100 ETF',      weight: 25 },
+      { secid: '116.03132', display: '03132', nameCn: '全球半导体 ETF',    weight: 20 },
+      { secid: '116.03147', display: '03147', nameCn: '中国创业板 ETF',    weight: 20 },
+      { secid: '116.03110', display: '03110', nameCn: '恒生高股息 ETF',    weight: 20 },
+      { secid: '116.02840', display: '02840', nameCn: '黄金 ETF',          weight: 15 },
+    ]
+  },
+  a: {
+    name: 'A股躺平组合',
+    holdings: [
+      { secid: '1.513390',  display: '513390', nameCn: '纳指100 ETF',    weight: 25 },
+      { secid: '0.159652',  display: '159652', nameCn: '有色50 ETF',     weight: 25 },
+      { secid: '1.588200',  display: '588200', nameCn: '科创芯片 ETF',   weight: 25 },
+      { secid: '1.515880',  display: '515880', nameCn: '通信 ETF',       weight: 15 },
+      { secid: '1.518880',  display: '518880', nameCn: '黄金 ETF',       weight: 10 },
+    ]
+  }
+};
+
+// ============ JSONP 通用工具 ============
+let jsonpId = 0;
+function jsonp(url, timeout = 10000) {
+  return new Promise((resolve, reject) => {
+    // 东方财富要求回调名以 jQuery 开头
+    const cbName = `jQuery35${++jsonpId}0${Date.now()}`;
+    const script = document.createElement('script');
+    const cleanup = () => {
+      delete window[cbName];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    };
+    const timer = setTimeout(() => { cleanup(); reject(new Error('JSONP timeout: ' + url.substring(0, 80))); }, timeout);
+    window[cbName] = (data) => {
+      clearTimeout(timer);
+      cleanup();
+      resolve(data);
+    };
+    // 东方财富统一用 cb 参数名
+    script.src = url + (url.includes('?') ? '&' : '?') + `cb=${cbName}`;
+    script.onerror = () => { clearTimeout(timer); cleanup(); reject(new Error('JSONP script error')); };
+    document.head.appendChild(script);
+  });
+}
+
+// ============ 自动修正美股secid (东方财富搜索API) ============
+async function resolveSecid(code) {
+  const url = `https://searchapi.eastmoney.com/api/suggest/get?input=${code}&type=14&token=D43BF722C8E33BDC906FB84D85E326E8&count=3`;
+  try {
+    const resp = await fetch(url);
+    const data = await resp.json();
+    if (data?.QuotationCodeTable?.Data) {
+      const item = data.QuotationCodeTable.Data.find(d => d.Code === code && d.Classify === 'UsStock');
+      if (item) return item.MktNum + '.' + item.Code;
+    }
+  } catch(e) {
+    console.warn(`secid搜索失败 ${code}:`, e.message);
+  }
+  return null;
+}
+
+// 启动时自动修正美股holdings的secid
+async function fixUSSecids() {
+  const holdings = PORTFOLIOS.us.holdings;
+  const tasks = holdings.map(async (h) => {
+    const code = h.display;
+    const resolved = await resolveSecid(code);
+    if (resolved && resolved !== h.secid) {
+      console.log(`修正 ${code}: ${h.secid} → ${resolved}`);
+      h.secid = resolved;
+    }
+  });
+  await Promise.allSettled(tasks);
+}
+
+// ============ 东方财富实时行情 ============
+// f43=最新价, f170=涨跌幅, f60=昨收
+// 注意: 不加 invt=2 时, 价格*100(分), f170 也是*100 (如4.83%→483)
+// 加 invt=2 时, 价格为标准值, f170 为标准值(如4.83→4.83)
+// JSONP 返回的值需要实测确认单位, 这里用价格差自行计算涨跌幅最稳妥
+async function fetchRealtimeQuote(secid) {
+  const url = `https://push2.eastmoney.com/api/qt/stock/get?secid=${secid}&fields=f43,f57,f58,f169,f170,f60&ut=fa5fd1943c7b386f172d6893dbfba10b&invt=2`;
+  try {
+    const data = await jsonp(url);
+    if (!data?.data) return null;
+    const d = data.data;
+    let price = parseFloat(d.f43);
+    let prevClose = parseFloat(d.f60);
+    let f170 = d.f170;
+
+    // 自动检测单位: 如果 f170 > 50 或 < -50, 说明是乘了100的
+    let dailyPct = null;
+    if (f170 != null && !isNaN(f170)) {
+      dailyPct = Math.abs(f170) > 50 ? f170 / 100 : f170;
+    }
+    // 双重验证: 用价格差自行计算
+    if (dailyPct == null && price && prevClose && prevClose > 0) {
+      dailyPct = ((price - prevClose) / prevClose) * 100;
+    }
+
+    return { secid, code: d.f57, name: d.f58, price, prevClose, dailyChangePct: dailyPct };
+  } catch (e) {
+    console.warn(`实时行情获取失败 ${secid}:`, e.message);
+    return null;
+  }
+}
+
+// ============ 东方财富K线 (计算YTD) ============
+async function fetchYTDFromKline(secid) {
+  const year = new Date().getFullYear();
+  const beg = `${year}0101`;
+  const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&klt=101&fqt=1&beg=${beg}&end=20500000&ut=fa5fd1943c7b386f172d6893dbfba10b`;
+  try {
+    const data = await jsonp(url, 12000);
+    if (!data?.data?.klines || data.data.klines.length === 0) {
+      console.warn(`K线无数据 ${secid}`);
+      return null;
+    }
+    const klines = data.data.klines;
+    // 格式: "日期,开盘,收盘,最高,最低,成交量,成交额"
+    const firstLine = klines[0].split(',');
+    const lastLine = klines[klines.length - 1].split(',');
+    const firstClose = parseFloat(firstLine[2]);
+    const lastClose = parseFloat(lastLine[2]);
+    if (firstClose > 0 && lastClose > 0) {
+      return ((lastClose - firstClose) / firstClose) * 100;
+    }
+  } catch (e) {
+    console.warn(`K线YTD失败 ${secid}:`, e.message);
+  }
+  return null;
+}
+
+// ============ 备用: 用去年底K线+当前价格计算YTD ============
+async function fetchYTDFallback(secid, currentPrice) {
+  const year = new Date().getFullYear();
+  // 获取去年12月的K线, 取最后一个交易日收盘价作为年初基准
+  const beg = `${year - 1}1201`;
+  const end = `${year - 1}1231`;
+  const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&klt=101&fqt=1&beg=${beg}&end=${end}&ut=fa5fd1943c7b386f172d6893dbfba10b`;
+  try {
+    const data = await jsonp(url, 12000);
+    if (!data?.data?.klines || data.data.klines.length === 0) return null;
+    const klines = data.data.klines;
+    const lastLine = klines[klines.length - 1].split(',');
+    const yearEndClose = parseFloat(lastLine[2]);
+    if (yearEndClose > 0 && currentPrice > 0) {
+      return ((currentPrice - yearEndClose) / yearEndClose) * 100;
+    }
+  } catch (e) {
+    console.warn(`去年底K线获取失败 ${secid}:`, e.message);
+  }
+  return null;
+}
+
+// ============ 全局数据缓存: 保留上次数据，避免刷新时清空 ============
+const CACHE = {
+  us:  { realtime: {}, ytd: {}, loaded: false },
+  hk:  { realtime: {}, ytd: {}, loaded: false },
+  a:   { realtime: {}, ytd: {}, loaded: false },
+};
+
+// ============ 加载单个组合 ============
+async function loadPortfolio(portKey, isFirstLoad) {
+  const port = PORTFOLIOS[portKey];
+  const cache = CACHE[portKey];
+
+  // 仅首次且无缓存时显示骨架屏
+  if (!cache.loaded) {
+    renderLoadingHoldings(portKey);
+  }
+
+  // 第一步: 并行获取实时行情
+  const rtResults = await Promise.allSettled(
+    port.holdings.map(h => fetchRealtimeQuote(h.secid))
+  );
+  // 逐个合并: 新数据成功才覆盖，失败保留旧值
+  rtResults.forEach((r, i) => {
+    if (r.status === 'fulfilled' && r.value) {
+      cache.realtime[port.holdings[i].secid] = r.value;
+    }
+  });
+
+  // 立即用当前缓存渲染(实时行情已更新, YTD沿用缓存)
+  renderHoldings(portKey, cache.realtime, cache.ytd);
+  renderSummary(portKey, cache.realtime, cache.ytd);
+
+  // 第二步: YTD 仅在首次加载、或缓存为空时获取(不阻塞实时数据显示)
+  const needYTD = port.holdings.some(h => cache.ytd[h.secid] == null);
+  if (needYTD) {
+    const ytdResults = await Promise.allSettled(
+      port.holdings.map(async (h) => {
+        if (cache.ytd[h.secid] != null) return { secid: h.secid, ytd: cache.ytd[h.secid] };
+        let ytd = await fetchYTDFromKline(h.secid);
+        if (ytd == null) {
+          const rt = cache.realtime[h.secid];
+          if (rt?.price) ytd = await fetchYTDFallback(h.secid, rt.price);
+        }
+        return { secid: h.secid, ytd };
+      })
+    );
+    ytdResults.forEach(r => {
+      if (r.status === 'fulfilled' && r.value && r.value.ytd != null) {
+        cache.ytd[r.value.secid] = r.value.ytd;
+      }
+    });
+    // 再次渲染以更新YTD列
+    renderHoldings(portKey, cache.realtime, cache.ytd);
+    renderSummary(portKey, cache.realtime, cache.ytd);
+  }
+
+  cache.loaded = true;
+}
+
+// ============ UI Rendering ============
+function formatPct(val) {
+  if (val == null || isNaN(val)) return '—';
+  const sign = val > 0 ? '+' : '';
+  return sign + val.toFixed(2) + '%';
+}
+function pctClass(val) {
+  if (val == null || isNaN(val)) return 'neutral-text';
+  return val > 0.001 ? 'positive-text' : val < -0.001 ? 'negative-text' : 'neutral-text';
+}
+function summaryClass(val) {
+  if (val == null || isNaN(val)) return 'neutral';
+  return val > 0.001 ? 'positive' : val < -0.001 ? 'negative' : 'neutral';
+}
+
+function renderHoldings(portKey, realtimeMap, ytdMap) {
+  const port = PORTFOLIOS[portKey];
+  const container = document.getElementById(`holdings-${portKey}`);
+  let html = '';
+  port.holdings.forEach(h => {
+    const q = realtimeMap[h.secid] || {};
+    const daily = q.dailyChangePct;
+    const ytd = ytdMap[h.secid];
+    html += `
+      <div class="holding">
+        <div class="weight">${h.weight}%</div>
+        <div class="info">
+          <div class="ticker">${h.display}</div>
+          <div class="name-cn">${h.nameCn}</div>
+        </div>
+        <div class="change ${pctClass(daily)}">${formatPct(daily)}</div>
+        <div class="change ${pctClass(ytd)}">${formatPct(ytd)}</div>
+      </div>`;
+  });
+  container.innerHTML = html;
+}
+
+function renderSummary(portKey, realtimeMap, ytdMap) {
+  const port = PORTFOLIOS[portKey];
+  let dailyW = 0, ytdW = 0, dOk = false, yOk = false;
+  port.holdings.forEach(h => {
+    const q = realtimeMap[h.secid] || {};
+    const w = h.weight / 100;
+    if (q.dailyChangePct != null) { dailyW += q.dailyChangePct * w; dOk = true; }
+    const ytd = ytdMap[h.secid];
+    if (ytd != null) { ytdW += ytd * w; yOk = true; }
+  });
+  const dv = dOk ? dailyW : null;
+  const yv = yOk ? ytdW : null;
+  document.getElementById(`summary-${portKey}`).innerHTML = `
+    <div class="summary-item ${summaryClass(dv)}">
+      <div class="summary-label">当日涨跌</div>
+      <div class="summary-value">${formatPct(dv)}</div>
+    </div>
+    <div class="summary-item ${summaryClass(yv)}">
+      <div class="summary-label">年初至今</div>
+      <div class="summary-value">${formatPct(yv)}</div>
+    </div>`;
+}
+
+function renderLoadingHoldings(portKey) {
+  const port = PORTFOLIOS[portKey];
+  const container = document.getElementById(`holdings-${portKey}`);
+  let html = '';
+  port.holdings.forEach(h => {
+    html += `
+      <div class="holding">
+        <div class="weight">${h.weight}%</div>
+        <div class="info">
+          <div class="ticker">${h.display}</div>
+          <div class="name-cn">${h.nameCn}</div>
+        </div>
+        <div class="change"><div class="loading-skeleton" style="width:50px;height:16px;margin-left:auto"></div></div>
+        <div class="change"><div class="loading-skeleton" style="width:50px;height:16px;margin-left:auto"></div></div>
+      </div>`;
+  });
+  container.innerHTML = html;
+}
+
+// ============ 状态 & 刷新 ============
+function setStatus(state, msg) {
+  document.getElementById('statusDot').className = 'dot ' + (state === 'ok' ? '' : state === 'loading' ? 'loading' : 'error');
+  document.getElementById('statusText').textContent = msg;
+}
+
+let refreshTimer = null;
+let isFirstLoad = true;
+async function refreshAll() {
+  const btn = document.getElementById('btnRefresh');
+  btn.disabled = true;
+  const t0 = performance.now();
+  setStatus('loading', isFirstLoad ? '正在获取实时数据...' : '刷新中...');
+
+  try {
+    await Promise.allSettled([
+      loadPortfolio('us', isFirstLoad),
+      loadPortfolio('hk', isFirstLoad),
+      loadPortfolio('a', isFirstLoad)
+    ]);
+    isFirstLoad = false;
+    const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+    const now = new Date().toLocaleString('zh-CN', { hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false });
+    setStatus('ok', `最后更新: ${now} (${elapsed}s)`);
+  } catch (e) {
+    setStatus('error', '数据加载失败，请稍后重试');
+  }
+  btn.disabled = false;
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(refreshAll, 30000);
+}
+
+// ============ Init ============
+document.addEventListener('DOMContentLoaded', async () => {
+  ['us','hk','a'].forEach(k => renderLoadingHoldings(k));
+  await fixUSSecids();  // 自动修正美股secid
+  refreshAll();
+});
+</script>
+
+</body>
+</html>
